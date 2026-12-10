@@ -1,5 +1,7 @@
 # UE Navigation for Blender
 
+![UE Navigation demo showing the Fly toolbar button and first-person viewport movement in Blender](docs/media/ue-navigation-demo.gif)
+
 Hold right mouse to look around a Blender viewport and use WASD to move, like in the Unreal Editor. UE Navigation moves the 3D View and leaves scene camera transforms intact. It also features a **FLY** button in top right of the viewport for enabling or disabling the feature.
 
 ## Install
