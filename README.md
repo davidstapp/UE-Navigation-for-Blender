@@ -2,7 +2,7 @@
 
 ![UE Navigation demo showing the Fly toolbar button and first-person viewport movement in Blender](docs/media/ue-navigation-demo.gif)
 
-Hold right mouse to look around a Blender viewport and use WASD to move, like in the Unreal Editor. UE Navigation moves the 3D View and leaves scene camera transforms intact. It also features a **FLY** button in top right of the viewport for enabling or disabling the feature.
+Hold right mouse to look around a Blender viewport and use WASD to move, like in the Unreal Editor. In a regular 3D View, flight moves the viewport independently of scene cameras. It also features a **FLY** button in top right of the viewport for enabling or disabling the feature.
 
 ## Install
 
@@ -25,7 +25,9 @@ The extension targets Blender 4.2 and later. This release was tested on Blender 
 
 Use the **Fly** button in the top right of any 3D View header to turn navigation on or off across all viewports. Turn it off when you need Blender's native right-drag tools, including brush stencil positioning and Texture Paint clone dragging. A stationary right-click opens the usual context menu in common modes with Fly enabled.
 
-Starting flight in an orthographic or camera view switches the targeted viewport to free Perspective. In Quad View, flight targets the pane under the pointer. Adjust base movement speed and mouse sensitivity in the add-on preferences.
+In the upcoming **v1.3.1**, the same **Fly** toggle also enables camera piloting. Press **Numpad 0** to enter Camera View, then hold right mouse and use mouse look and **WASD** to move the camera. Release right mouse to keep the shot, or press **Esc** during flight to restore the starting pose. The current v1.2.2 download switches to free Perspective when you fly from Camera View.
+
+Starting flight in an orthographic viewport switches it to free Perspective. In Quad View, flight targets the pane under the pointer. Adjust base movement speed and mouse sensitivity in the add-on preferences.
 
 ## Build and test
 
