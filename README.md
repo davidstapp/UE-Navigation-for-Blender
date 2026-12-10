@@ -1,6 +1,6 @@
 # UE Navigation for Blender
 
-Hold right mouse to look around a Blender viewport and use WASD to move, like in the Unreal Editor. UE Navigation moves the 3D View and leaves scene camera transforms intact.
+Hold right mouse to look around a Blender viewport and use WASD to move, like in the Unreal Editor. UE Navigation moves the 3D View and leaves scene camera transforms intact. It also features a **FLY** button in top right of the viewport for enabling or disabling the feature.
 
 ## Install
 
@@ -21,7 +21,7 @@ The extension targets Blender 4.2 and later. This release was tested on Blender 
 | Hold right mouse + scroll | Adjust movement speed for the current hold. |
 | Release right mouse | Keep the view and exit flight. |
 
-Use **Fly** in any 3D View header to turn navigation on or off across all viewports. Turn it off when you need Blender's native right-drag tools, including brush stencil positioning and Texture Paint clone dragging. A stationary right-click opens the usual context menu in common modes with Fly enabled.
+Use the **Fly** button in the top right of any 3D View header to turn navigation on or off across all viewports. Turn it off when you need Blender's native right-drag tools, including brush stencil positioning and Texture Paint clone dragging. A stationary right-click opens the usual context menu in common modes with Fly enabled.
 
 Starting flight in an orthographic or camera view switches the targeted viewport to free Perspective. In Quad View, flight targets the pane under the pointer. Adjust base movement speed and mouse sensitivity in the add-on preferences.
 
