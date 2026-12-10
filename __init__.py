@@ -3,13 +3,18 @@
 import time
 
 import bpy
-from mathutils import Quaternion, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 
 _KEYS = {"W", "A", "S", "D", "Q", "E"}
 _KEYMAPS = []
 _DRAG_PIXELS = 4
 _EDGE_MARGIN = 24
+_TRANSFORM_CHANNELS = (
+    "location", "rotation_euler", "rotation_quaternion", "rotation_axis_angle",
+    "scale", "delta_location", "delta_rotation_euler",
+    "delta_rotation_quaternion", "delta_scale",
+)
 
 
 def settings(context):
@@ -73,6 +78,43 @@ def enter_free_perspective(rv3d, camera=None):
     return old_lock
 
 
+def pilot_block_reason(camera):
+    """Return why a looked-through camera cannot be safely piloted."""
+    if camera is None:
+        return "Camera View has no camera to pilot"
+    if not camera.is_editable:
+        return "The looked-through camera is linked or not editable"
+    if camera.parent is not None and getattr(camera, "use_camera_lock_parent", False):
+        return "Camera Parent Lock is unsupported; turn it off to pilot this camera"
+    if any(camera.lock_location) or any(camera.lock_rotation):
+        return "The looked-through camera has locked transform axes"
+    if any(not constraint.mute and constraint.influence > 0.0 for constraint in camera.constraints):
+        return "The looked-through camera has an active transform constraint"
+    return None
+
+
+def target_camera(space, scene):
+    """Choose the camera this viewport actually looks through."""
+    return space.camera if space.use_local_camera and space.camera else scene.camera
+
+
+def should_pilot_camera(rv3d):
+    """Camera View itself opts into piloting when Fly is enabled."""
+    return rv3d.view_perspective == "CAMERA"
+
+
+def capture_transform_channels(camera):
+    return {name: tuple(getattr(camera, name)) for name in _TRANSFORM_CHANNELS} | {
+        "rotation_mode": camera.rotation_mode,
+    }
+
+
+def restore_transform_channels(camera, channels):
+    camera.rotation_mode = channels["rotation_mode"]
+    for name in _TRANSFORM_CHANNELS:
+        setattr(camera, name, channels[name])
+
+
 def context_menu_name(context):
     """The standard right-click menu for common viewport modes."""
     mode = context.mode
@@ -117,7 +159,7 @@ class UE_VIEWPORT_FLY_preferences(bpy.types.AddonPreferences):
 class VIEW3D_OT_ue_viewport_fly_toggle(bpy.types.Operator):
     bl_idname = "view3d.ue_viewport_fly_toggle"
     bl_label = "Toggle UE Navigation"
-    bl_description = "Enable or disable right-mouse flight in all 3D Views"
+    bl_description = "Enable or disable right-mouse flight in all 3D Views; Fly pilots cameras in Camera View"
 
     def execute(self, context):
         prefs = settings(context)
@@ -141,7 +183,7 @@ def draw_header(self, context):
 class VIEW3D_OT_ue_viewport_fly(bpy.types.Operator):
     bl_idname = "view3d.ue_viewport_fly"
     bl_label = "UE Navigation Fly"
-    bl_description = "Hold right mouse and use WASD to fly; Q/E move vertically"
+    bl_description = "Hold right mouse and use WASD to fly or pilot the camera in Camera View; Q/E move vertically"
     bl_options = {"INTERNAL", "BLOCKING"}
 
     @classmethod
@@ -156,7 +198,11 @@ class VIEW3D_OT_ue_viewport_fly(bpy.types.Operator):
         if event.type != "RIGHTMOUSE" or event.value != "PRESS":
             return {"CANCELLED"}
         self._rv3d = context.region_data
-        self._camera = context.space_data.camera or context.scene.camera
+        space = context.space_data
+        self._camera = target_camera(space, context.scene)
+        self._pilot_requested = should_pilot_camera(self._rv3d)
+        self._pilot_camera = None
+        self._pilot_dirty = False
         self._flight_started = False
         self._cursor_hidden = False
         self._original_lock_rotation = self._rv3d.lock_rotation
@@ -178,7 +224,7 @@ class VIEW3D_OT_ue_viewport_fly(bpy.types.Operator):
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
 
-    def _finish(self, context, show_menu=False):
+    def _finish(self, context, show_menu=False, revert_pilot=False):
         if self._closed:
             return {"FINISHED"}
         self._closed = True
@@ -188,7 +234,12 @@ class VIEW3D_OT_ue_viewport_fly(bpy.types.Operator):
         if self._cursor_hidden:
             self._window.cursor_modal_restore()
             self._cursor_hidden = False
-        if self._flight_started:
+        if revert_pilot and self._pilot_camera is not None and self._pilot_dirty:
+            self._pilot_camera.matrix_basis = self._pilot_basis_start.copy()
+            restore_transform_channels(self._pilot_camera, self._pilot_channels_start)
+            self._pilot_dirty = False
+            context.area.tag_redraw()
+        if self._flight_started and self._pilot_camera is None:
             self._rv3d.lock_rotation = self._original_lock_rotation
         if show_menu:
             menu = context_menu_name(context)
@@ -201,23 +252,42 @@ class VIEW3D_OT_ue_viewport_fly(bpy.types.Operator):
 
     def _start_flight(self, context):
         if not self._flight_started:
-            self._original_lock_rotation = enter_free_perspective(self._rv3d, self._camera)
+            if self._pilot_requested:
+                reason = pilot_block_reason(self._camera)
+                if reason:
+                    self.report({"WARNING"}, reason)
+                    return False
+                self._pilot_camera = self._camera
+                self._pilot_basis_start = self._camera.matrix_basis.copy()
+                self._pilot_channels_start = capture_transform_channels(self._camera)
+                self._pilot_location, self._pilot_rotation, self._pilot_scale = self._camera.matrix_world.decompose()
+            else:
+                self._original_lock_rotation = enter_free_perspective(self._rv3d, self._camera)
             self._flight_started = True
             self._window.cursor_modal_set("NONE")
             self._cursor_hidden = True
             context.area.tag_redraw()
+        return True
+
+    def _apply_pilot_pose(self, context):
+        self._pilot_camera.matrix_world = Matrix.LocRotScale(
+            self._pilot_location, self._pilot_rotation, self._pilot_scale)
+        self._pilot_dirty = True
+        context.area.tag_redraw()
 
     def cancel(self, context):
-        self._finish(context)
+        self._finish(context, revert_pilot=True)
 
     def modal(self, context, event):
         if event.type == "RIGHTMOUSE" and event.value == "RELEASE":
             return self._finish(context, show_menu=not self._moved)
         if event.type in {"ESC", "WINDOW_DEACTIVATE"}:
-            return self._finish(context)
+            return self._finish(context, revert_pilot=True)
         if event.type in _KEYS:
             if event.value == "PRESS":
-                self._start_flight(context)
+                if not self._start_flight(context):
+                    self._finish(context)
+                    return {"CANCELLED"}
                 self._held.add(event.type)
                 self._moved = True
             elif event.value == "RELEASE":
@@ -240,13 +310,20 @@ class VIEW3D_OT_ue_viewport_fly(bpy.types.Operator):
                 return {"RUNNING_MODAL"}
             if not self._moved and abs(event.mouse_x - self._start_mouse[0]) + abs(event.mouse_y - self._start_mouse[1]) < _DRAG_PIXELS:
                 return {"RUNNING_MODAL"}
-            self._start_flight(context)
+            if not self._start_flight(context):
+                self._finish(context)
+                return {"CANCELLED"}
             self._moved = True
             dx = event.mouse_x - self._last_mouse[0]
             dy = event.mouse_y - self._last_mouse[1]
             if dx or dy:
                 prefs = settings(context)
-                look_in_place(self._rv3d, dx, dy, prefs.sensitivity if prefs else 0.0025)
+                if self._pilot_camera is not None:
+                    self._pilot_rotation = rotate_view(
+                        self._pilot_rotation, dx, dy, prefs.sensitivity if prefs else 0.0025)
+                    self._apply_pilot_pose(context)
+                else:
+                    look_in_place(self._rv3d, dx, dy, prefs.sensitivity if prefs else 0.0025)
                 self._last_mouse = (event.mouse_x, event.mouse_y)
                 left, bottom, right, top = self._bounds
                 if (event.mouse_x <= left + _EDGE_MARGIN or event.mouse_x >= right - _EDGE_MARGIN
@@ -267,8 +344,14 @@ class VIEW3D_OT_ue_viewport_fly(bpy.types.Operator):
             self._last_tick = now
             if self._held:
                 prefs = settings(context)
-                direction = movement_vector(self._rv3d.view_rotation, self._held)
-                self._rv3d.view_location += direction * (prefs.speed if prefs else 5.0) * self._speed_scale * dt
+                if self._pilot_camera is not None:
+                    direction = movement_vector(self._pilot_rotation, self._held)
+                    if direction.length_squared:
+                        self._pilot_location += direction * (prefs.speed if prefs else 5.0) * self._speed_scale * dt
+                        self._apply_pilot_pose(context)
+                else:
+                    direction = movement_vector(self._rv3d.view_rotation, self._held)
+                    self._rv3d.view_location += direction * (prefs.speed if prefs else 5.0) * self._speed_scale * dt
                 context.area.tag_redraw()
             return {"PASS_THROUGH"}
         # Other modal events remain available to Blender where possible.

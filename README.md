@@ -6,7 +6,7 @@ Hold right mouse to look around a Blender viewport and use WASD to move, like in
 
 ## Install
 
-1. Download **UE-Navigation-1.2.2.zip** from the [latest release](../../releases/latest). Leave the ZIP intact.
+1. Download **UE-Navigation-1.3.1.zip** from the [latest release](https://github.com/davidstapp/UE-Navigation-for-Blender/releases/latest). Leave the ZIP intact.
 2. In Blender, open **Edit → Preferences → Get Extensions**.
 3. In the top-right menu, choose **Install from Disk** and select the ZIP. Make sure **UE Navigation** is enabled.
 
@@ -25,7 +25,7 @@ The extension targets Blender 4.2 and later. This release was tested on Blender 
 
 Use the **Fly** button in the top right of any 3D View header to turn navigation on or off across all viewports. Turn it off when you need Blender's native right-drag tools, including brush stencil positioning and Texture Paint clone dragging. A stationary right-click opens the usual context menu in common modes with Fly enabled.
 
-In the upcoming **v1.3.1**, the same **Fly** toggle also enables camera piloting. Press **Numpad 0** to enter Camera View, then hold right mouse and use mouse look and **WASD** to move the camera. Release right mouse to keep the shot, or press **Esc** during flight to restore the starting pose. The current v1.2.2 download switches to free Perspective when you fly from Camera View.
+The same **Fly** toggle also enables camera piloting. Press **Numpad 0** to enter Camera View, then hold right mouse and use mouse look and **WASD** to move the camera. Release right mouse to keep the shot, or press **Esc** during flight to restore the starting pose.
 
 Starting flight in an orthographic viewport switches it to free Perspective. In Quad View, flight targets the pane under the pointer. Adjust base movement speed and mouse sensitivity in the add-on preferences.
 
@@ -35,6 +35,7 @@ Run these commands from the repository root with Blender on your PATH.
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python test_blender.py
+blender --background --factory-startup --python-exit-code 1 --python test_camera_pilot.py
 blender --command extension build --source-dir .
 ```
 

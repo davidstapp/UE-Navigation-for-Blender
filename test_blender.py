@@ -93,7 +93,8 @@ with bpy.context.temp_override(window=window, area=area, region=region):
                               _center=(200, 200), _bounds=(0, 0, 400, 400),
                               _ignore_warp=False,
                               _window=SimpleNamespace(cursor_warp=lambda x, y: warped.append((x, y))))
-    look_op._start_flight = lambda context: None
+    look_op._start_flight = lambda context: True
+    look_op._pilot_camera = None
     look_event = event("MOUSEMOVE")
     look_event.mouse_x = 120
     look_event.mouse_y = 110
@@ -117,9 +118,10 @@ with bpy.context.temp_override(window=window, area=area, region=region):
                          _speed_scale=1.0,
                          _timer=bpy.context.window_manager.event_timer_add(1 / 60, window=window),
                          _flight_started=False, _original_lock_rotation=rv3d.lock_rotation,
-                         _closed=False, _cursor_hidden=False)
-    op._start_flight = lambda context: setattr(op, "_flight_started", True)
-    op._finish = lambda context, show_menu=False: fly.VIEW3D_OT_ue_viewport_fly._finish(op, context, show_menu)
+                         _closed=False, _cursor_hidden=False, _pilot_camera=None)
+    op._start_flight = lambda context: (setattr(op, "_flight_started", True) or True)
+    op._finish = lambda context, show_menu=False, revert_pilot=False: fly.VIEW3D_OT_ue_viewport_fly._finish(
+        op, context, show_menu, revert_pilot)
     start_location = rv3d.view_location.copy()
     assert fly.VIEW3D_OT_ue_viewport_fly.modal(op, bpy.context, event("W")) == {"RUNNING_MODAL"}
     op._last_tick -= 0.05
@@ -144,7 +146,7 @@ with bpy.context.temp_override(window=window, area=area, region=region):
     for hz in (60, 120):
         rv3d.view_location = baseline.copy()
         ticking = SimpleNamespace(_rv3d=rv3d, _held={"W"}, _last_tick=0.0,
-                                  _speed_scale=1.0, _timer=object())
+                                  _speed_scale=1.0, _timer=object(), _pilot_camera=None)
         clock = [0.0]
         with patch.object(fly.time, "monotonic", side_effect=lambda: clock[0]):
             for _ in range(hz):
@@ -162,12 +164,13 @@ with bpy.context.temp_override(window=window, area=area, region=region):
     )
     cursor_op = SimpleNamespace(
         _rv3d=rv3d, _camera=None, _flight_started=False, _cursor_hidden=False,
+        _pilot_requested=False, _pilot_camera=None,
         _original_lock_rotation=rv3d.lock_rotation, _closed=False, _window=cursor_window,
         _timer=bpy.context.window_manager.event_timer_add(1 / 120, window=window),
         _moved=True,
     )
-    cursor_op._finish = lambda context, show_menu=False: fly.VIEW3D_OT_ue_viewport_fly._finish(
-        cursor_op, context, show_menu)
+    cursor_op._finish = lambda context, show_menu=False, revert_pilot=False: fly.VIEW3D_OT_ue_viewport_fly._finish(
+        cursor_op, context, show_menu, revert_pilot)
     fly.VIEW3D_OT_ue_viewport_fly._start_flight(cursor_op, bpy.context)
     fly.VIEW3D_OT_ue_viewport_fly._start_flight(cursor_op, bpy.context)
     assert cursor_calls == [("hide", "NONE")]
@@ -178,6 +181,7 @@ with bpy.context.temp_override(window=window, area=area, region=region):
 
     stationary_cursor = SimpleNamespace(
         _rv3d=rv3d, _flight_started=False, _cursor_hidden=False,
+        _pilot_camera=None,
         _closed=False, _window=cursor_window,
         _timer=bpy.context.window_manager.event_timer_add(1 / 120, window=window),
     )
@@ -186,12 +190,13 @@ with bpy.context.temp_override(window=window, area=area, region=region):
     for cancel_event in ("ESC", "WINDOW_DEACTIVATE"):
         exit_op = SimpleNamespace(
             _rv3d=rv3d, _camera=None, _flight_started=False, _cursor_hidden=False,
+            _pilot_requested=False, _pilot_camera=None,
             _original_lock_rotation=rv3d.lock_rotation, _closed=False,
             _window=cursor_window,
             _timer=bpy.context.window_manager.event_timer_add(1 / 120, window=window),
         )
-        exit_op._finish = lambda context, show_menu=False, operator=exit_op: (
-            fly.VIEW3D_OT_ue_viewport_fly._finish(operator, context, show_menu))
+        exit_op._finish = lambda context, show_menu=False, revert_pilot=False, operator=exit_op: (
+            fly.VIEW3D_OT_ue_viewport_fly._finish(operator, context, show_menu, revert_pilot))
         fly.VIEW3D_OT_ue_viewport_fly._start_flight(exit_op, bpy.context)
         assert fly.VIEW3D_OT_ue_viewport_fly.modal(exit_op, bpy.context,
                                                    event(cancel_event)) == {"FINISHED"}
