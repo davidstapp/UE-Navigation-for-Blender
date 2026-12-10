@@ -1,0 +1,12 @@
+schema_version = "1.0.0"
+id = "ue_viewport_fly"
+version = "1.2.2"
+name = "UE Navigation"
+tagline = "Hold right mouse to look and fly with WASD in the 3D View"
+maintainer = "David Stapp"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[build]
+paths = ["__init__.py", "README.md", "LICENSE"]
